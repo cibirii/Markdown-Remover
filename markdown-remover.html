@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Markdown 格式清除工具 (健壮版)</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <style>
+        /* 自定义滚动条样式 (可选，但能提升暗色模式下的美感) */
+        textarea::-webkit-scrollbar {
+            width: 8px;
+        }
+        textarea::-webkit-scrollbar-track {
+            background: #1f2937; /* gray-800 */
+        }
+        textarea::-webkit-scrollbar-thumb {
+            background-color: #4b5563; /* gray-600 */
+            border-radius: 4px;
+        }
+        textarea::-webkit-scrollbar-thumb:hover {
+            background-color: #6b7280; /* gray-500 */
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-200 min-h-screen font-sans antialiased">
+
+    <div class="container mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
+        
+        <header class="text-center mb-6">
+            <h1 class="text-3xl font-bold text-white">Markdown 格式清除工具</h1>
+            <p class="text-gray-400 mt-2">实时剥离 Markdown 格式并自动复制到剪贴板 (健壮版)</p>
+        </header>
+
+        <main class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            
+            <div>
+                <label for="markdown-input" class="block text-sm font-medium text-gray-400 mb-2">
+                    <i class="fa-brands fa-markdown mr-1"></i> Markdown 输入
+                </label>
+                <textarea 
+                    id="markdown-input" 
+                    rows="15" 
+                    class="w-full h-96 p-4 bg-gray-800 text-gray-100 border border-gray-700 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none" 
+                    placeholder="在此输入 Markdown 文本... (例如 5 * 10 或 file_name)"></textarea>
+            </div>
+            
+            <div>
+                <label for="plaintext-output" class="block text-sm font-medium text-gray-400 mb-2">
+                    <i class="fa-solid fa-file-alt mr-1"></i> 纯文本输出 (已自动复制)
+                </label>
+                <textarea 
+                    id="plaintext-output" 
+                    rows="15" 
+                    class="w-full h-96 p-4 bg-gray-700 text-gray-300 border border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-green-500 resize-none" 
+                    readonly 
+                    placeholder="纯文本结果将显示在此处..."></textarea>
+            </div>
+        </main>
+
+        <footer class="mt-6 flex flex-col sm:flex-row justify-center items-center gap-4">
+            <button id="copy-button" class="w-full sm:w-auto flex items-center justify-center px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-md transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-400">
+                <i class="fas fa-copy mr-2"></i> 手动复制
+            </button>
+            <button id="clear-button" class="w-full sm:w-auto flex items-center justify-center px-6 py-3 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg shadow-md transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-red-400">
+                <i class="fas fa-trash-alt mr-2"></i> 清空内容
+            </button>
+        </footer>
+
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // 获取 DOM 元素
+            const inputEl = document.getElementById('markdown-input');
+            const outputEl = document.getElementById('plaintext-output');
+            const copyBtn = document.getElementById('copy-button');
+            const clearBtn = document.getElementById('clear-button');
+
+            /**
+             * 核心功能：使用 marked.js 剥离 Markdown 格式
+             * 这是最健壮的方法
+             * @param {string} md - 输入的 Markdown 文本
+             * @returns {string} - 处理后的纯文本
+             */
+            function stripMarkdown(md) {
+                if (!md) return "";
+                
+                // 创建一个自定义渲染器
+                const renderer = new marked.Renderer();
+                
+                // 覆盖所有 Markdown 元素的渲染方法，让它们只返回文本内容
+                
+                // 块级元素
+                renderer.code = (code, lang) => code + '\n\n'; // 代码块
+                renderer.blockquote = (quote) => quote + '\n\n'; // 引用
+                renderer.html = (html) => ''; // 忽略 HTML
+                renderer.heading = (text, level) => text + '\n'; // 标题
+                renderer.hr = () => '\n'; // 水平线
+                renderer.list = (body, ordered, start) => body; // 列表
+                renderer.listitem = (text) => text + '\n'; // 列表项
+                renderer.paragraph = (text) => text + '\n\n'; // 段落
+                renderer.table = (header, body) => header + '\n' + body + '\n\n';
+                renderer.tablerow = (content) => content + '\n';
+                renderer.tablecell = (content, flags) => content + '\t';
+
+                // 行内元素
+                renderer.strong = (text) => text; // 加粗
+                renderer.em = (text) => text;     // 斜体
+                renderer.codespan = (text) => text; // 行内代码
+                renderer.br = () => '\n';         // 换行
+                renderer.del = (text) => text;    // 删除线
+                renderer.link = (href, title, text) => text; // 链接 (只保留文本)
+                renderer.image = (href, title, alt) => alt;  // 图片 (只保留 alt 文本)
+                renderer.text = (text) => text;   // 纯文本
+
+                // 使用自定义渲染器解析
+                // 注意：marked.parse(md) 是最新 v5+ 的用法。
+                // 如果使用 v4 或更早版本，可能是 marked(md, { renderer: renderer })
+                let parsed = marked.parseSync(md, { renderer: renderer });
+                
+                // (可选) 清理多余的换行符
+                parsed = parsed.replace(/\n{3,}/g, '\n\n').trim();
+
+                // (新增) 解码 HTML 实体
+                // marked.js 会转义 < > & " ' 等字符
+                // 我们需要一个临时 DOM 元素来将它们转回来
+                const tempEl = document.createElement('textarea');
+                tempEl.innerHTML = parsed;
+                return tempEl.value;
+            }
+            
+            /**
+             * 复制文本到剪贴板
+             * @param {string} text - 要复制的文本
+             * @param {boolean} showFeedback - 是否在按钮上显示反馈
+             */
+            function copyToClipboard(text, showFeedback = false) {
+                if (!text) return; // 不复制空内容
+
+                navigator.clipboard.writeText(text).then(() => {
+                    if (showFeedback) {
+                        // 显示成功反馈
+                        const originalHtml = copyBtn.innerHTML;
+                        copyBtn.innerHTML = '<i class="fas fa-check mr-2"></i> 已复制!';
+                        copyBtn.classList.add('bg-green-600', 'hover:bg-green-700');
+                        copyBtn.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+                        
+                        setTimeout(() => {
+                            copyBtn.innerHTML = originalHtml;
+                            copyBtn.classList.remove('bg-green-600', 'hover:bg-green-700');
+                            copyBtn.classList.add('bg-blue-600', 'hover:bg-blue-700');
+                        }, 2000);
+                    }
+                }).catch(err => {
+                    console.error('复制失败: ', err);
+                    if (showFeedback) {
+                        // 显示失败反馈 (如果需要)
+                    }
+                });
+            }
+
+            // ---- 事件监听 ----
+
+            // 1. 监听输入框：实时处理并自动复制
+            inputEl.addEventListener('input', () => {
+                const markdownText = inputEl.value;
+                const plainText = stripMarkdown(markdownText);
+                outputEl.value = plainText;
+                
+                // 自动复制，不显示按钮反馈
+                copyToClipboard(plainText, false); 
+            });
+
+            // 2. 监听手动复制按钮
+            copyBtn.addEventListener('click', () => {
+                // 手动复制，显示按钮反馈
+                copyToClipboard(outputEl.value, true);
+            });
+
+            // 3. 监听清空按钮
+            clearBtn.addEventListener('click', () => {
+                inputEl.value = '';
+                outputEl.value = '';
+                inputEl.focus();
+            });
+        });
+    </script>
+</body>
+</html>
