@@ -3,193 +3,723 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Markdown 格式清除工具 (健壮版)</title>
-    
+    <title>Markdown格式清理工具</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-
     <style>
-        /* 自定义滚动条样式 (可选，但能提升暗色模式下的美感) */
-        textarea::-webkit-scrollbar {
+        /* 自定义滚动条样式 */
+        .custom-scrollbar::-webkit-scrollbar {
             width: 8px;
+            height: 8px;
         }
-        textarea::-webkit-scrollbar-track {
-            background: #1f2937; /* gray-800 */
-        }
-        textarea::-webkit-scrollbar-thumb {
-            background-color: #4b5563; /* gray-600 */
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f1f1;
             border-radius: 4px;
         }
-        textarea::-webkit-scrollbar-thumb:hover {
-            background-color: #6b7280; /* gray-500 */
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+        
+        /* 动画效果 */
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .animate-slide-in {
+            animation: slideIn 0.3s ease-out;
+        }
+        
+        /* 焦点样式 */
+        .focus-ring:focus {
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.3);
+        }
+        
+        /* 复制成功提示动画 */
+        @keyframes fadeInOut {
+            0% { opacity: 0; transform: translateY(20px); }
+            20% { opacity: 1; transform: translateY(0); }
+            80% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-20px); }
+        }
+        
+        .toast-animation {
+            animation: fadeInOut 2s ease-in-out;
+        }
+
+        /* 代码块样式 */
+        .code-preview {
+            background: #f6f8fa;
+            border: 1px solid #e1e4e8;
+            border-radius: 6px;
+            padding: 16px;
+            font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+            font-size: 14px;
+            line-height: 1.45;
+            overflow-x: auto;
+        }
+
+        /* 加载动画 */
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .animate-spin {
+            animation: spin 1s linear infinite;
         }
     </style>
 </head>
-<body class="bg-gray-900 text-gray-200 min-h-screen font-sans antialiased">
-
-    <div class="container mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
-        
-        <header class="text-center mb-6">
-            <h1 class="text-3xl font-bold text-white">Markdown 格式清除工具</h1>
-            <p class="text-gray-400 mt-2">实时剥离 Markdown 格式并自动复制到剪贴板 (健壮版)</p>
-        </header>
-
-        <main class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            
-            <div>
-                <label for="markdown-input" class="block text-sm font-medium text-gray-400 mb-2">
-                    <i class="fa-brands fa-markdown mr-1"></i> Markdown 输入
-                </label>
-                <textarea 
-                    id="markdown-input" 
-                    rows="15" 
-                    class="w-full h-96 p-4 bg-gray-800 text-gray-100 border border-gray-700 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none" 
-                    placeholder="在此输入 Markdown 文本... (例如 5 * 10 或 file_name)"></textarea>
+<body class="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen">
+    <!-- 头部 -->
+    <header class="bg-white shadow-sm border-b border-gray-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-blue-500 p-2 rounded-lg">
+                        <i class="fas fa-file-alt text-white text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl font-bold text-gray-900">Markdown格式清理工具</h1>
+                        <p class="text-sm text-gray-500">使用 Marked.js 解析并提取纯文本内容</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <button id="themeToggle" class="p-2 rounded-lg hover:bg-gray-100 transition-colors">
+                        <i class="fas fa-moon text-gray-600"></i>
+                    </button>
+                    <button id="helpBtn" class="p-2 rounded-lg hover:bg-gray-100 transition-colors">
+                        <i class="fas fa-question-circle text-gray-600"></i>
+                    </button>
+                </div>
             </div>
-            
-            <div>
-                <label for="plaintext-output" class="block text-sm font-medium text-gray-400 mb-2">
-                    <i class="fa-solid fa-file-alt mr-1"></i> 纯文本输出 (已自动复制)
-                </label>
-                <textarea 
-                    id="plaintext-output" 
-                    rows="15" 
-                    class="w-full h-96 p-4 bg-gray-700 text-gray-300 border border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-green-500 resize-none" 
-                    readonly 
-                    placeholder="纯文本结果将显示在此处..."></textarea>
+        </div>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="max-w-4xl mx-auto px-4 sm:px-3 lg:px-5 py-6">
+        <!-- 工具栏 -->
+        <div class="bg-white rounded-lg shadow-sm p-4 mb-6">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="clearBtn" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors flex items-center gap-2">
+                        <i class="fas fa-eraser"></i>
+                        <span>清空</span>
+                    </button>
+                    <button id="swapBtn" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors flex items-center gap-2">
+                        <i class="fas fa-exchange-alt"></i>
+                        <span>交换</span>
+                    </button>
+                    <button id="pasteBtn" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors flex items-center gap-2">
+                        <i class="fas fa-paste"></i>
+                        <span>粘贴</span>
+                    </button>
+                    <div class="h-6 w-px bg-gray-300"></div>
+                    <button id="sampleBtn" class="px-4 py-2 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-lg transition-colors flex items-center gap-2">
+                        <i class="fas fa-flask"></i>
+                        <span>示例文本</span>
+                    </button>
+                    <button id="previewBtn" class="px-4 py-2 bg-purple-100 hover:bg-purple-200 text-purple-700 rounded-lg transition-colors flex items-center gap-2">
+                        <i class="fas fa-eye"></i>
+                        <span>预览HTML</span>
+                    </button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-sm text-gray-500">自动复制</span>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="autoCopyToggle" class="sr-only peer" checked>
+                        <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-500"></div>
+                    </label>
+                </div>
             </div>
-        </main>
+        </div>
 
-        <footer class="mt-6 flex flex-col sm:flex-row justify-center items-center gap-4">
-            <button id="copy-button" class="w-full sm:w-auto flex items-center justify-center px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-md transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-400">
-                <i class="fas fa-copy mr-2"></i> 手动复制
-            </button>
-            <button id="clear-button" class="w-full sm:w-auto flex items-center justify-center px-6 py-3 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg shadow-md transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-red-400">
-                <i class="fas fa-trash-alt mr-2"></i> 清空内容
-            </button>
-        </footer>
+        <!-- 编辑器区域 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- 输入区域 -->
+            <div class="bg-white rounded-lg shadow-sm overflow-hidden">
+                <div class="bg-gradient-to-r from-blue-500 to-blue-600 px-4 py-3">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <i class="fas fa-edit text-white"></i>
+                            <h2 class="text-white font-semibold">Markdown输入</h2>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span id="inputCharCount" class="text-white text-sm opacity-90">0 字符</span>
+                            <button id="uploadBtn" class="p-1.5 hover:bg-white/20 rounded transition-colors">
+                                <i class="fas fa-upload text-white text-sm"></i>
+                            </button>
+                            <input type="file" id="fileInput" accept=".md,.txt" class="hidden">
+                        </div>
+                    </div>
+                </div>
+                <div class="relative">
+                    <textarea 
+                        id="markdownInput" 
+                        placeholder="在此输入Markdown格式文本...
 
+例如：
+# 标题
+## 副标题
+
+这是一个 **粗体** 和 *斜体* 的示例。
+
+- 列表项1
+- 列表项2
+
+[链接文本](https://example.com)"
+                        class="w-full h-40 p-4 resize-none focus-ring custom-scrollbar font-mono text-sm leading-relaxed"
+                    ></textarea>
+                    <div id="inputPlaceholder" class="absolute top-4 left-4 text-gray-400 pointer-events-none font-mono text-sm leading-relaxed whitespace-pre-wrap"></div>
+                </div>
+            </div>
+
+            <!-- 输出区域 -->
+            <div class="bg-white rounded-lg shadow-sm overflow-hidden">
+                <div class="bg-gradient-to-r from-green-500 to-green-600 px-4 py-3">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <i class="fas fa-file-alt text-white"></i>
+                            <h2 class="text-white font-semibold">纯文本输出</h2>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span id="outputCharCount" class="text-white text-sm opacity-90">0 字符</span>
+                            <button id="copyBtn" class="px-3 py-1 bg-white/20 hover:bg-white/30 text-white rounded transition-colors flex items-center gap-1.5 text-sm">
+                                <i class="fas fa-copy"></i>
+                                <span>复制</span>
+                            </button>
+                            <button id="downloadBtn" class="p-1.5 hover:bg-white/20 rounded transition-colors">
+                                <i class="fas fa-download text-white text-sm"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="relative">
+                    <textarea 
+                        id="plainTextOutput" 
+                        readonly
+                        placeholder="处理后的纯文本将显示在这里..."
+                        class="w-full h-40 p-4 resize-none focus-ring custom-scrollbar font-mono text-sm leading-relaxed bg-gray-50"
+                    ></textarea>
+                    <div id="outputPlaceholder" class="absolute top-4 left-4 text-gray-400 pointer-events-none font-mono text-sm leading-relaxed">处理后的纯文本将显示在这里...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- HTML预览区域（默认隐藏） -->
+        <div id="htmlPreview" class="mt-6 bg-white rounded-lg shadow-sm overflow-hidden hidden">
+            <div class="bg-gradient-to-r from-purple-500 to-purple-600 px-4 py-3">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <i class="fas fa-code text-white"></i>
+                        <h2 class="text-white font-semibold">HTML预览</h2>
+                    </div>
+                    <button id="closePreview" class="p-1.5 hover:bg-white/20 rounded transition-colors">
+                        <i class="fas fa-times text-white text-sm"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="p-4">
+                <div id="htmlContent" class="prose max-w-none"></div>
+                <div class="mt-4">
+                    <h3 class="text-sm font-semibold text-gray-700 mb-2">HTML源码：</h3>
+                    <pre id="htmlSource" class="code-preview text-xs"></pre>
+                </div>
+            </div>
+        </div>
+
+        <!-- 统计信息 -->
+        <div class="mt-6 bg-white rounded-lg shadow-sm p-4">
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-blue-600" id="wordCount">0</div>
+                    <div class="text-sm text-gray-500">单词数</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-green-600" id="lineCount">0</div>
+                    <div class="text-sm text-gray-500">行数</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-purple-600" id="elementCount">0</div>
+                    <div class="text-sm text-gray-500">HTML元素</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-orange-600" id="linkCount">0</div>
+                    <div class="text-sm text-gray-500">链接数</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-red-600" id="copyCount">0</div>
+                    <div class="text-sm text-gray-500">复制次数</div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Toast提示 -->
+    <div id="toast" class="fixed bottom-8 right-8 hidden">
+        <div class="bg-gray-800 text-white px-6 py-3 rounded-lg shadow-lg flex items-center gap-3 toast-animation">
+            <i id="toastIcon" class="fas fa-check-circle text-green-400"></i>
+            <span id="toastMessage">操作成功</span>
+        </div>
+    </div>
+
+    <!-- 帮助模态框 -->
+    <div id="helpModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full mx-4 max-h-[80vh] overflow-y-auto">
+            <div class="p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-xl font-bold text-gray-900">使用帮助</h3>
+                    <button id="closeHelp" class="p-2 hover:bg-gray-100 rounded-lg transition-colors">
+                        <i class="fas fa-times text-gray-500"></i>
+                    </button>
+                </div>
+                <div class="space-y-4 text-gray-600">
+                    <div>
+                        <h4 class="font-semibold text-gray-900 mb-2">支持的Markdown格式</h4>
+                        <ul class="space-y-1 text-sm">
+                            <li>• 标题：# ## ### ####</li>
+                            <li>• 文本样式：**粗体** *斜体* ~~删除线~~</li>
+                            <li>• 链接：[文本](URL)</li>
+                            <li>• 图片：![alt](URL)</li>
+                            <li>• 代码：`行内代码` ```代码块```</li>
+                            <li>• 列表：- 项目 1. 有序</li>
+                            <li>• 引用：> 引用文本</li>
+                            <li>• 分割线：--- ***</li>
+                            <li>• 表格：|列1|列2|</li>
+                            <li>• 任务列表：- [x] 已完成</li>
+                        </ul>
+                    </div>
+                    <div>
+                        <h4 class="font-semibold text-gray-900 mb-2">快捷操作</h4>
+                        <ul class="space-y-1 text-sm">
+                            <li>• Ctrl+V：粘贴剪贴板内容</li>
+                            <li>• Ctrl+C：复制输出内容</li>
+                            <li>• Ctrl+Shift+C：清空所有内容</li>
+                            <li>• Ctrl+Shift+S：交换输入输出</li>
+                            <li>• Ctrl+Shift+P：预览HTML</li>
+                        </ul>
+                    </div>
+                    <div>
+                        <h4 class="font-semibold text-gray-900 mb-2">关于 Marked.js</h4>
+                        <p class="text-sm">本工具使用 Marked.js 库进行Markdown解析，这是一个功能强大且性能优异的Markdown解析器，支持完整的GitHub Flavored Markdown (GFM)规范。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            // 获取 DOM 元素
-            const inputEl = document.getElementById('markdown-input');
-            const outputEl = document.getElementById('plaintext-output');
-            const copyBtn = document.getElementById('copy-button');
-            const clearBtn = document.getElementById('clear-button');
+        // 配置 marked.js
+        marked.setOptions({
+            breaks: true,
+            gfm: true,
+            tables: true,
+            sanitize: false,
+            smartLists: true,
+            smartypants: true
+        });
 
-            /**
-             * 核心功能：使用 marked.js 剥离 Markdown 格式
-             * 这是最健壮的方法
-             * @param {string} md - 输入的 Markdown 文本
-             * @returns {string} - 处理后的纯文本
-             */
-            function stripMarkdown(md) {
-                if (!md) return "";
-                
-                // 创建一个自定义渲染器
-                const renderer = new marked.Renderer();
-                
-                // 覆盖所有 Markdown 元素的渲染方法，让它们只返回文本内容
-                
-                // 块级元素
-                renderer.code = (code, lang) => code + '\n\n'; // 代码块
-                renderer.blockquote = (quote) => quote + '\n\n'; // 引用
-                renderer.html = (html) => ''; // 忽略 HTML
-                renderer.heading = (text, level) => text + '\n'; // 标题
-                renderer.hr = () => '\n'; // 水平线
-                renderer.list = (body, ordered, start) => body; // 列表
-                renderer.listitem = (text) => text + '\n'; // 列表项
-                renderer.paragraph = (text) => text + '\n\n'; // 段落
-                renderer.table = (header, body) => header + '\n' + body + '\n\n';
-                renderer.tablerow = (content) => content + '\n';
-                renderer.tablecell = (content, flags) => content + '\t';
+        // 全局变量
+        let autoCopy = true;
+        let copyCount = 0;
+        let htmlContent = '';
 
-                // 行内元素
-                renderer.strong = (text) => text; // 加粗
-                renderer.em = (text) => text;     // 斜体
-                renderer.codespan = (text) => text; // 行内代码
-                renderer.br = () => '\n';         // 换行
-                renderer.del = (text) => text;    // 删除线
-                renderer.link = (href, title, text) => text; // 链接 (只保留文本)
-                renderer.image = (href, title, alt) => alt;  // 图片 (只保留 alt 文本)
-                renderer.text = (text) => text;   // 纯文本
+        // DOM元素
+        const markdownInput = document.getElementById('markdownInput');
+        const plainTextOutput = document.getElementById('plainTextOutput');
+        const inputCharCount = document.getElementById('inputCharCount');
+        const outputCharCount = document.getElementById('outputCharCount');
+        const wordCount = document.getElementById('wordCount');
+        const lineCount = document.getElementById('lineCount');
+        const elementCount = document.getElementById('elementCount');
+        const linkCount = document.getElementById('linkCount');
+        const copyCountEl = document.getElementById('copyCount');
+        const toast = document.getElementById('toast');
+        const toastMessage = document.getElementById('toastMessage');
+        const toastIcon = document.getElementById('toastIcon');
+        const helpModal = document.getElementById('helpModal');
+        const htmlPreview = document.getElementById('htmlPreview');
+        const htmlContentDiv = document.getElementById('htmlContent');
+        const htmlSource = document.getElementById('htmlSource');
+        const inputPlaceholder = document.getElementById('inputPlaceholder');
+        const outputPlaceholder = document.getElementById('outputPlaceholder');
 
-                // 使用自定义渲染器解析
-                // 注意：marked.parse(md) 是最新 v5+ 的用法。
-                // 如果使用 v4 或更早版本，可能是 marked(md, { renderer: renderer })
-                let parsed = marked.parseSync(md, { renderer: renderer });
+        // 使用 marked.js 处理 Markdown
+        function processMarkdown(text) {
+            if (!text) return { plainText: '', html: '', stats: { elements: 0, links: 0 } };
+            
+            try {
+                // 使用 marked.js 解析 Markdown
+                const html = marked.parse(text);
+                htmlContent = html;
                 
-                // (可选) 清理多余的换行符
-                parsed = parsed.replace(/\n{3,}/g, '\n\n').trim();
+                // 创建临时 DOM 元素来提取纯文本
+                const tempDiv = document.createElement('div');
+                tempDiv.innerHTML = html;
+                const plainText = tempDiv.textContent || tempDiv.innerText || '';
+                
+                // 统计信息
+                const stats = {
+                    elements: tempDiv.querySelectorAll('*').length,
+                    links: tempDiv.querySelectorAll('a').length
+                };
+                
+                return { plainText: plainText.trim(), html, stats };
+            } catch (error) {
+                console.error('Markdown解析错误:', error);
+                return { plainText: text, html: '', stats: { elements: 0, links: 0 } };
+            }
+        }
 
-                // (新增) 解码 HTML 实体
-                // marked.js 会转义 < > & " ' 等字符
-                // 我们需要一个临时 DOM 元素来将它们转回来
-                const tempEl = document.createElement('textarea');
-                tempEl.innerHTML = parsed;
-                return tempEl.value;
+        // 更新统计信息
+        function updateStats() {
+            const inputText = markdownInput.value;
+            const outputText = plainTextOutput.value;
+            
+            // 字符数
+            inputCharCount.textContent = `${inputText.length} 字符`;
+            outputCharCount.textContent = `${outputText.length} 字符`;
+            
+            // 单词数（输出）
+            const words = outputText.trim() ? outputText.trim().split(/\s+/).length : 0;
+            wordCount.textContent = words;
+            
+            // 行数（输出）
+            const lines = outputText.trim() ? outputText.trim().split('\n').length : 0;
+            lineCount.textContent = lines;
+            
+            // 复制次数
+            copyCountEl.textContent = copyCount;
+            
+            // 更新占位符显示
+            inputPlaceholder.style.display = inputText ? 'none' : 'block';
+            outputPlaceholder.style.display = outputText ? 'none' : 'block';
+        }
+
+        // 处理输入
+        function processInput() {
+            const result = processMarkdown(markdownInput.value);
+            plainTextOutput.value = result.plainText;
+            
+            // 更新统计
+            elementCount.textContent = result.stats.elements;
+            linkCount.textContent = result.stats.links;
+            
+            updateStats();
+            
+            // 自动复制
+            if (autoCopy && result.plainText) {
+                copyToClipboard(result.plainText, false);
+            }
+        }
+
+        // 复制到剪贴板
+        async function copyToClipboard(text, showNotification = true) {
+            try {
+                await navigator.clipboard.writeText(text);
+                copyCount++;
+                updateStats();
+                
+                if (showNotification) {
+                    showToast('已复制到剪贴板', 'success');
+                }
+            } catch (err) {
+                // 降级方案
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+                
+                copyCount++;
+                updateStats();
+                
+                if (showNotification) {
+                    showToast('已复制到剪贴板', 'success');
+                }
+            }
+        }
+
+        // 显示Toast提示
+        function showToast(message, type = 'success') {
+            toastMessage.textContent = message;
+            
+            // 设置图标
+            if (type === 'success') {
+                toastIcon.className = 'fas fa-check-circle text-green-400';
+            } else if (type === 'error') {
+                toastIcon.className = 'fas fa-exclamation-circle text-red-400';
+            } else if (type === 'info') {
+                toastIcon.className = 'fas fa-info-circle text-blue-400';
             }
             
-            /**
-             * 复制文本到剪贴板
-             * @param {string} text - 要复制的文本
-             * @param {boolean} showFeedback - 是否在按钮上显示反馈
-             */
-            function copyToClipboard(text, showFeedback = false) {
-                if (!text) return; // 不复制空内容
+            toast.classList.remove('hidden');
+            toast.classList.add('animate-slide-in');
+            
+            setTimeout(() => {
+                toast.classList.add('hidden');
+                toast.classList.remove('animate-slide-in');
+            }, 2000);
+        }
 
-                navigator.clipboard.writeText(text).then(() => {
-                    if (showFeedback) {
-                        // 显示成功反馈
-                        const originalHtml = copyBtn.innerHTML;
-                        copyBtn.innerHTML = '<i class="fas fa-check mr-2"></i> 已复制!';
-                        copyBtn.classList.add('bg-green-600', 'hover:bg-green-700');
-                        copyBtn.classList.remove('bg-blue-600', 'hover:bg-blue-700');
-                        
-                        setTimeout(() => {
-                            copyBtn.innerHTML = originalHtml;
-                            copyBtn.classList.remove('bg-green-600', 'hover:bg-green-700');
-                            copyBtn.classList.add('bg-blue-600', 'hover:bg-blue-700');
-                        }, 2000);
-                    }
-                }).catch(err => {
-                    console.error('复制失败: ', err);
-                    if (showFeedback) {
-                        // 显示失败反馈 (如果需要)
-                    }
-                });
+        // 清空内容
+        function clearAll() {
+            markdownInput.value = '';
+            plainTextOutput.value = '';
+            htmlContent = '';
+            updateStats();
+            showToast('已清空所有内容', 'info');
+        }
+
+        // 交换输入输出
+        function swapContent() {
+            const temp = markdownInput.value;
+            markdownInput.value = plainTextOutput.value;
+            processInput();
+            showToast('已交换输入输出', 'info');
+        }
+
+        // 粘贴内容
+        async function pasteContent() {
+            try {
+                const text = await navigator.clipboard.readText();
+                markdownInput.value = text;
+                processInput();
+                showToast('已粘贴内容', 'success');
+            } catch (err) {
+                showToast('无法访问剪贴板', 'error');
             }
+        }
 
-            // ---- 事件监听 ----
+        // 加载示例文本
+        function loadSampleText() {
+            const sample = `# Markdown示例文档
 
-            // 1. 监听输入框：实时处理并自动复制
-            inputEl.addEventListener('input', () => {
-                const markdownText = inputEl.value;
-                const plainText = stripMarkdown(markdownText);
-                outputEl.value = plainText;
-                
-                // 自动复制，不显示按钮反馈
-                copyToClipboard(plainText, false); 
-            });
+## 1. 文本格式化
 
-            // 2. 监听手动复制按钮
-            copyBtn.addEventListener('click', () => {
-                // 手动复制，显示按钮反馈
-                copyToClipboard(outputEl.value, true);
-            });
+这是一个包含 **粗体文本** 和 *斜体文本* 的段落。你也可以使用 ~~删除线~~ 来标记不需要的内容。
 
-            // 3. 监听清空按钮
-            clearBtn.addEventListener('click', () => {
-                inputEl.value = '';
-                outputEl.value = '';
-                inputEl.focus();
-            });
+## 2. 列表
+
+### 无序列表
+- 第一项
+- 第二项
+  - 嵌套项目
+  - 另一个嵌套项目
+- 第三项
+
+### 有序列表
+1. 首先做这个
+2. 然后做那个
+3. 最后完成
+
+### 任务列表
+- [x] 已完成任务
+- [ ] 待完成任务
+- [ ] 另一个待办
+
+## 3. 链接和图片
+
+访问 [Google](https://www.google.com) 搜索信息。
+
+![示例图片](https://via.placeholder.com/300x200)
+
+## 4. 代码
+
+行内代码：\`console.log('Hello World')\`
+
+代码块：
+\`\`\`javascript
+function greet(name) {
+    return \`Hello, \${name}!\`;
+}
+\`\`\`
+
+## 5. 引用
+
+> 这是一个引用块。
+> 可以包含多行内容。
+>> 嵌套引用也是支持的。
+
+## 6. 表格
+
+| 姓名 | 年龄 | 职业 | 状态 |
+|------|------|------|------|
+| 张三 | 25   | 工程师 | ✅ 在职 |
+| 李四 | 30   | 设计师 | 🏠 居家 |
+
+## 7. 其他格式
+
+---
+
+水平分割线
+
+***强调文本*** ___另一种斜体___
+
+\`行内代码\` 和数学公式 $E = mc^2$ 
+---
+
+这就是一个完整的Markdown文档示例！使用 Marked.js 解析！`;
+            
+            markdownInput.value = sample;
+            processInput();
+            showToast('已加载示例文本', 'success');
+        }
+
+        // 显示HTML预览
+        function showHtmlPreview() {
+            if (!htmlContent) {
+                showToast('没有内容可预览', 'error');
+                return;
+            }
+            
+            htmlContentDiv.innerHTML = htmlContent;
+            htmlSource.textContent = htmlContent;
+            htmlPreview.classList.remove('hidden');
+            htmlPreview.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            showToast('HTML预览已打开', 'info');
+        }
+
+        // 下载文件
+        function downloadFile() {
+            const text = plainTextOutput.value;
+            if (!text) {
+                showToast('没有内容可下载', 'error');
+                return;
+            }
+            
+            const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `plain-text-${Date.now()}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            showToast('文件已下载', 'success');
+        }
+
+        // 上传文件
+        function uploadFile(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                markdownInput.value = e.target.result;
+                processInput();
+                showToast('文件已加载', 'success');
+            };
+            reader.readAsText(file);
+        }
+
+        // 事件监听器
+        markdownInput.addEventListener('input', processInput);
+        
+        document.getElementById('clearBtn').addEventListener('click', clearAll);
+        document.getElementById('swapBtn').addEventListener('click', swapContent);
+        document.getElementById('pasteBtn').addEventListener('click', pasteContent);
+        document.getElementById('sampleBtn').addEventListener('click', loadSampleText);
+        document.getElementById('previewBtn').addEventListener('click', showHtmlPreview);
+        document.getElementById('copyBtn').addEventListener('click', () => {
+            copyToClipboard(plainTextOutput.value);
         });
+        document.getElementById('downloadBtn').addEventListener('click', downloadFile);
+        
+        // 关闭预览
+        document.getElementById('closePreview').addEventListener('click', () => {
+            htmlPreview.classList.add('hidden');
+        });
+        
+        // 自动复制开关
+        document.getElementById('autoCopyToggle').addEventListener('change', (e) => {
+            autoCopy = e.target.checked;
+            showToast(autoCopy ? '已开启自动复制' : '已关闭自动复制', 'info');
+        });
+        
+        // 文件上传
+        document.getElementById('uploadBtn').addEventListener('click', () => {
+            document.getElementById('fileInput').click();
+        });
+        
+        document.getElementById('fileInput').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                uploadFile(file);
+            }
+        });
+        
+        // 帮助模态框
+        document.getElementById('helpBtn').addEventListener('click', () => {
+            helpModal.classList.remove('hidden');
+            helpModal.classList.add('flex');
+        });
+        
+        document.getElementById('closeHelp').addEventListener('click', () => {
+            helpModal.classList.add('hidden');
+            helpModal.classList.remove('flex');
+        });
+        
+        helpModal.addEventListener('click', (e) => {
+            if (e.target === helpModal) {
+                helpModal.classList.add('hidden');
+                helpModal.classList.remove('flex');
+            }
+        });
+        
+        // 主题切换（简单实现）
+        document.getElementById('themeToggle').addEventListener('click', () => {
+            document.body.classList.toggle('dark');
+            const icon = document.querySelector('#themeToggle i');
+            icon.classList.toggle('fa-moon');
+            icon.classList.toggle('fa-sun');
+        });
+        
+        // 键盘快捷键
+        document.addEventListener('keydown', (e) => {
+            // Ctrl+V 粘贴
+            if (e.ctrlKey && e.key === 'v' && document.activeElement !== markdownInput) {
+                e.preventDefault();
+                pasteContent();
+            }
+            
+            // Ctrl+C 复制输出
+            if (e.ctrlKey && e.key === 'c' && document.activeElement !== markdownInput && document.activeElement !== plainTextOutput) {
+                e.preventDefault();
+                copyToClipboard(plainTextOutput.value);
+            }
+            
+            // Ctrl+Shift+C 清空
+            if (e.ctrlKey && e.shiftKey && e.key === 'C') {
+                e.preventDefault();
+                clearAll();
+            }
+            
+            // Ctrl+Shift+S 交换
+            if (e.ctrlKey && e.shiftKey && e.key === 'S') {
+                e.preventDefault();
+                swapContent();
+            }
+            
+            // Ctrl+Shift+P 预览
+            if (e.ctrlKey && e.shiftKey && e.key === 'P') {
+                e.preventDefault();
+                showHtmlPreview();
+            }
+        });
+        
+        // 初始化
+        updateStats();
     </script>
 </body>
 </html>
